@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "apiVersion": 19,
   "entry": "plugin.js",
-  "description": "Catálogo JAV con búsqueda y reproducción desde 123AV. Más fuentes próximamente.",
+  "description": "CatÃ¡logo JAV con bÃºsqueda y reproducciÃ³n desde 123AV. MÃ¡s fuentes prÃ³ximamente.",
   "author": "Yoru 12",
   "homepage": "https://123av.com",
   "hosts": [
@@ -24,6 +24,9 @@
     "resolve",
     "screen"
   ],
+  "screen": {
+    "label": "VeoJav"
+  },
   "categories": [
     "adult"
   ],
@@ -38,7 +41,7 @@
       "options": [
         {
           "value": "best",
-          "label": "Automática (HLS)"
+          "label": "AutomÃ¡tica (HLS)"
         },
         {
           "value": "1080",
