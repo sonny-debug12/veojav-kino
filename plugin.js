@@ -611,6 +611,13 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
       actions: [
         {
           type: "IconButton",
+          icon: "search",
+          labelText: "Buscar",
+          labelTextEn: "Search",
+          onPressed: { event: "open-search" }
+        },
+        {
+          type: "IconButton",
           icon: "refresh",
           labelText: "Actualizar catálogo",
           labelTextEn: "Refresh catalog",
@@ -645,7 +652,7 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
               onChange: "source",
               divider: false
             },
-            {
+            ...(state.searchOpen ? [{
               type: "TextField",
               autofocus: false,
               key: "query",
@@ -658,7 +665,7 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
               trailingLabel: "Buscar",
               trailingLabelEn: "Search",
               onTrailingTap: "search"
-            },
+            }] : []),
             {
               type: "Column",
               fill: true,
@@ -674,6 +681,10 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
 }
 
 export async function screenEvent({ name, value, state = {} }) {
+  if (name === "open-search") {
+    return { state: { ...state, searchOpen: true }, focus: "query" };
+  }
+
   if (name === "source") {
     if (value !== "123av") {
       return {
