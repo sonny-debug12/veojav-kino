@@ -1,12 +1,4 @@
-/// <reference path="./kino.d.ts" />
-
-/**
- * 123AV for Kino v1.3.4
- * - Posters: ONLY real cover.jpg (md5 path). Site "preview.png" is an MP4 hover
- *   clip mislabeled as image/png — Kino cannot render it as a thumbnail.
- * - Resolve: retry stream API once; hash extract fixed in 1.3.2
- */
-
+/* 123AV for Kino v1.3.4 */
 const BASE = "https://123av.com";
 const CDN = "https://icdn.123av.me";
 const LANG = "en";
@@ -655,6 +647,7 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
             },
             {
               type: "TextField",
+              autofocus: false,
               key: "query",
               value: state.query || "",
               hintText: "Buscar títulos en 123AV...",

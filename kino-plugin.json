@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "apiVersion": 19,
   "entry": "plugin.js",
-  "description": "CatÃ¡logo JAV con bÃºsqueda y reproducciÃ³n desde 123AV. MÃ¡s fuentes prÃ³ximamente.",
+  "description": "Catalogo JAV con busqueda y reproduccion desde 123AV. Mas fuentes proximamente.",
   "author": "Yoru 12",
   "homepage": "https://123av.com",
   "hosts": [
@@ -14,7 +14,10 @@
     "*.sadie-shop.site",
     "icdn.123av.me",
     "austin-blog.site",
-    "*.austin-blog.site"
+    "*.austin-blog.site",
+    "supjav.com",
+    "lk1.supremejav.com",
+    "vvaassjjav.xyz"
   ],
   "streamHosts": "any",
   "capabilities": [
@@ -41,7 +44,7 @@
       "options": [
         {
           "value": "best",
-          "label": "AutomÃ¡tica (HLS)"
+          "label": "Automatica (HLS)"
         },
         {
           "value": "1080",
