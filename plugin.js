@@ -676,6 +676,26 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
     bodyChildren = [{ type: "loading" }];
   }
 
+  if (state.searched) {
+    const sourceTabs = {
+      type: "Row",
+      padding: 12,
+      gap: 8,
+      children: [
+        { type: "TextButton", labelText: state.activeSource === "123av" ? "✓ 123AV" : "123AV", labelTextEn: state.activeSource === "123av" ? "✓ 123AV" : "123AV", onPressed: { event: "source", value: "123av" } },
+        { type: "TextButton", labelText: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", labelTextEn: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", onPressed: { event: "source", value: "supjav" } }
+      ]
+    };
+    if (state.activeSource === "supjav") {
+      bodyChildren = [
+        sourceTabs,
+        { type: "emptyState", title: "SupJav próximamente", titleEn: "SupJav coming soon", text: "La búsqueda de SupJav se integrará más adelante.", textEn: "SupJav search will be integrated later." }
+      ];
+    } else {
+      bodyChildren.unshift(sourceTabs);
+    }
+  }
+
   return {
     type: "Scaffold",
     appBar: {
@@ -860,13 +880,8 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
   }
 
   if (name === "source") {
-    if (value !== "123av") {
-      return {
-        state: { ...state, activeSource: "123av" },
-        toast: "Esta fuente se integrará más adelante."
-      };
-    }
-    return { state: { ...state, activeSource: "123av" } };
+    if (value !== "123av" && value !== "supjav") return null;
+    return { state: { ...state, activeSource: value } };
   }
 
   if (name === "typed") {
