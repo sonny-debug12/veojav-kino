@@ -681,7 +681,6 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
     appBar: {
       type: "AppBar",
       dense: true,
-      title: "VeoJav",
       mergeWithKinoBar: true,
       ...(isTv ? {
         bottom: {
