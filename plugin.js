@@ -539,15 +539,35 @@ export async function resolve(ref) {
 // para integrar sus buscadores y reproductores posteriormente.
 
 let veoJavRowsCache = null;
+let veoJavGenresCache = null;
+
+async function getGenres() {
+  const html = await fetchText("/" + LANG + "/genres");
+  const genres = [];
+  const seen = Object.create(null);
+  const re = /<a\b[^>]*href=["']\/(?:[a-z]{2}\/)?genres\/([^"'?#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const slug = String(m[1] || "").trim();
+    const raw = decodeEntities(stripTags(m[2] || ""));
+    const title = raw.replace(/\s+[\d,\.\s]+$/, "").trim();
+    if (!slug || !title || seen[slug]) continue;
+    seen[slug] = true;
+    genres.push({ slug: slug, title: title });
+  }
+  return genres;
+}
 
 export async function screen({ state = {}, device = "phone", size = "compact" } = {}) {
   const isTv = device === "tv";
   const cols = isTv ? 6 : ({ compact: 3, medium: 4, expanded: 5 }[size] || 3);
+  const section = state.section === "genres" ? "genres" : "catalog";
   const results = Array.isArray(state.results) ? state.results : [];
-  const activeSource = state.activeSource || "123av";
+  const genreItems = Array.isArray(state.genreItems) ? state.genreItems : [];
+  let genresError = false;
 
   let rows = veoJavRowsCache;
-  if (!state.searched && !rows) {
+  if (section === "catalog" && !state.searched && !rows) {
     try {
       rows = await home();
       veoJavRowsCache = rows;
@@ -557,8 +577,18 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
     }
   }
 
-  let bodyChildren = [];
+  let genres = veoJavGenresCache || [];
+  if (section === "genres" && !veoJavGenresCache) {
+    try {
+      genres = await getGenres();
+      veoJavGenresCache = genres;
+    } catch (e) {
+      log("VeoJav: carga de géneros fallida", e.message);
+      genresError = true;
+    }
+  }
 
+  let bodyChildren = [];
   if (results.length) {
     bodyChildren = [
       {
@@ -589,7 +619,7 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
         ]
       }
     ];
-  } else {
+  } else if (section === "catalog") {
     for (const row of (rows || [])) {
       bodyChildren.push({
         type: "titleRail",
@@ -599,6 +629,51 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
       });
     }
     if (!bodyChildren.length) bodyChildren.push({ type: "loading" });
+  } else if (state.selectedGenre) {
+    bodyChildren = [
+      {
+        type: "Row",
+        padding: 16,
+        gap: 8,
+        children: [
+          { type: "IconButton", icon: "arrow_back", labelText: "Volver", labelTextEn: "Back", onPressed: "back-genres" },
+          { type: "Text", text: state.selectedGenreTitle || "Género", style: "h3", flex: 1 }
+        ]
+      },
+      genreItems.length
+        ? { type: "titleGrid", columns: cols, items: genreItems, done: !state.genreNext }
+        : { type: "emptyState", title: "Sin títulos", titleEn: "No titles", text: "Este género no tiene contenido disponible.", textEn: "This genre has no content available." }
+    ];
+    if (state.genreNext) {
+      bodyChildren.push({
+        type: "Row",
+        mainAxisAlignment: "center",
+        children: [
+          { type: "TextButton", labelText: state.genreLoadingMore ? "Cargando..." : "Cargar más", labelTextEn: "Load more", onPressed: "genre-more" }
+        ]
+      });
+    }
+  } else if (genres.length) {
+    bodyChildren = [
+      { type: "Text", text: "Explorar por género", textEn: "Browse by genre", style: "h4", padding: 16 },
+      {
+        type: "Column",
+        gap: 4,
+        children: genres.map(g => ({
+          type: "TextButton",
+          labelText: g.title,
+          labelTextEn: g.title,
+          onPressed: { event: "genre", arg: g.slug }
+        }))
+      }
+    ];
+  } else if (genresError) {
+    bodyChildren = [
+      { type: "Text", text: "No se pudieron cargar los géneros.", style: "body" },
+      { type: "TextButton", labelText: "Reintentar", labelTextEn: "Retry", onPressed: "retry-genres" }
+    ];
+  } else {
+    bodyChildren = [{ type: "loading" }];
   }
 
   return {
@@ -608,6 +683,18 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
       dense: true,
       title: "VeoJav",
       mergeWithKinoBar: true,
+      ...(isTv ? {
+        bottom: {
+          type: "tabs",
+          tabs: [
+            { value: "catalog", label: "Catálogo" },
+            { value: "genres", label: "Géneros" }
+          ],
+          value: section,
+          onChange: "section",
+          divider: false
+        }
+      } : {}),
       actions: [
         {
           type: "IconButton",
@@ -625,62 +712,137 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
         }
       ]
     },
+    ...(!isTv ? {
+      bottomNavigationBar: {
+        type: "NavigationBar",
+        value: section,
+        onChanged: "section",
+        items: [
+          { key: "catalog", icon: "home", label: "Catálogo", labelEn: "Catalog" },
+          { key: "genres", icon: "list", label: "Géneros", labelEn: "Genres" }
+        ]
+      }
+    } : {}),
     body: {
       type: "SingleChildScrollView",
       children: [
-        {
+        ...(state.searchOpen ? [{
           type: "Column",
           padding: 12,
-          gap: 10,
-          children: [
-            {
-              type: "Text",
-              text: "Fuentes",
-              style: "h4"
-            },
-            {
-              type: "tabs",
-              tabs: [
-                { value: "123av", label: "123AV" },
-                { value: "supjav", label: "Supjav" },
-                { value: "javguru", label: "JavGuru" },
-                { value: "javgg", label: "JavGG" },
-                { value: "dojav", label: "Dojav" },
-                { value: "javtiful", label: "Javtiful" }
-              ],
-              value: activeSource,
-              onChange: "source",
-              divider: false
-            },
-            ...(state.searchOpen ? [{
-              type: "TextField",
-              autofocus: false,
-              key: "query",
-              value: state.query || "",
-              hintText: "Buscar títulos en 123AV...",
-              hintTextEn: "Search titles on 123AV...",
-              onChange: "typed",
-              onSubmit: "search",
-              trailingIcon: "search",
-              trailingLabel: "Buscar",
-              trailingLabelEn: "Search",
-              onTrailingTap: "search"
-            }] : []),
-            {
-              type: "Column",
-              fill: true,
-              align: "stretch",
-              gap: 16,
-              children: bodyChildren
-            }
-          ]
+          gap: 0,
+          children: [{
+            type: "TextField",
+            autofocus: false,
+            key: "query",
+            value: state.query || "",
+            hintText: "Buscar títulos en 123AV...",
+            hintTextEn: "Search titles on 123AV...",
+            onChange: "typed",
+            onSubmit: "search",
+            trailingIcon: "search",
+            trailingLabel: "Buscar",
+            trailingLabelEn: "Search",
+            onTrailingTap: "search"
+          }]
+        }] : []),
+        {
+          type: "Column",
+          fill: true,
+          align: "stretch",
+          gap: 16,
+          children: bodyChildren
         }
       ]
     }
   };
 }
 
-export async function screenEvent({ name, value, state = {} }) {
+export async function screenEvent({ name, value, arg, state = {} } = {}) {
+  if (name === "section") {
+    return {
+      state: {
+        ...state,
+        section: value === "genres" ? "genres" : "catalog",
+        results: [],
+        searched: false,
+        selectedGenre: null,
+        selectedGenreTitle: "",
+        genreItems: [],
+        genreNext: null,
+        genreLoadingMore: false
+      }
+    };
+  }
+
+  if (name === "genre") {
+    const slug = String(arg || "");
+    if (!slug) return null;
+    try {
+      const path = "/" + LANG + "/genres/" + slug;
+      const result = await browse(path);
+      const selected = (veoJavGenresCache || []).find(g => g.slug === slug);
+      return {
+        state: {
+          ...state,
+          section: "genres",
+          selectedGenre: slug,
+          selectedGenreTitle: selected ? selected.title : slug,
+          genreItems: result.items || [],
+          genrePath: path,
+          genreNext: result.next || null,
+          genreLoadingMore: false
+        }
+      };
+    } catch (e) {
+      log("VeoJav: carga del género fallida", e.message);
+      return { toast: "No se pudo cargar ese género." };
+    }
+  }
+
+  if (name === "back-genres") {
+    return {
+      state: {
+        ...state,
+        selectedGenre: null,
+        selectedGenreTitle: "",
+        genreItems: [],
+        genreNext: null,
+        genreLoadingMore: false
+      }
+    };
+  }
+
+  if (name === "genre-more") {
+    if (state.genreLoadingMore || !state.genreNext || !state.genrePath) return null;
+    try {
+      const result = await browse(state.genrePath, state.genreNext);
+      const current = Array.isArray(state.genreItems) ? state.genreItems : [];
+      const seen = new Set(current.map(item => item.id || item.ref || item.title));
+      const added = (result.items || []).filter(item => {
+        const key = item.id || item.ref || item.title;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return {
+        state: {
+          ...state,
+          genreItems: current.concat(added),
+          genreNext: result.next || null,
+          genreLoadingMore: false
+        }
+      };
+    } catch (e) {
+      log("VeoJav: paginación del género fallida", e.message);
+      return { state: { ...state, genreLoadingMore: false }, toast: "No se pudieron cargar más títulos." };
+    }
+  }
+
+  if (name === "retry-genres") {
+    veoJavGenresCache = null;
+    return { state: { ...state, selectedGenre: null, genreItems: [], genreNext: null } };
+  }
+
   if (name === "open-search") {
     return { state: { ...state, searchOpen: true }, focus: "query" };
   }
