@@ -682,6 +682,15 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
       type: "AppBar",
       dense: true,
       mergeWithKinoBar: true,
+      title: "VeoJav",
+      titleEn: "VeoJav",
+      leading: {
+        type: "IconButton",
+        icon: "close",
+        labelText: "Cerrar VeoJav",
+        labelTextEn: "Close VeoJav",
+        onPressed: { event: "close-screen" }
+      },
       ...(isTv ? {
         bottom: {
           type: "tabs",
@@ -840,6 +849,10 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
   if (name === "retry-genres") {
     veoJavGenresCache = null;
     return { state: { ...state, selectedGenre: null, genreItems: [], genreNext: null } };
+  }
+
+  if (name === "close-screen") {
+    return { close: true };
   }
 
   if (name === "open-search") {
