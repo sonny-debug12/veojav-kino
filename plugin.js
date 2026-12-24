@@ -682,8 +682,8 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
       padding: 12,
       gap: 8,
       children: [
-        { type: "TextButton", labelText: state.activeSource === "123av" ? "✓ 123AV" : "123AV", labelTextEn: state.activeSource === "123av" ? "✓ 123AV" : "123AV", onPressed: { event: "source", value: "123av" } },
-        { type: "TextButton", labelText: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", labelTextEn: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", onPressed: { event: "source", value: "supjav" } }
+        { type: "TextButton", labelText: state.activeSource === "123av" ? "✓ 123AV" : "123AV", labelTextEn: state.activeSource === "123av" ? "✓ 123AV" : "123AV", onPressed: { event: "source", arg: "123av" } },
+        { type: "TextButton", labelText: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", labelTextEn: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", onPressed: { event: "source", arg: "supjav" } }
       ]
     };
     if (state.activeSource === "supjav") {
@@ -880,8 +880,9 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
   }
 
   if (name === "source") {
-    if (value !== "123av" && value !== "supjav") return null;
-    return { state: { ...state, activeSource: value } };
+    const selectedSource = value || arg;
+    if (selectedSource !== "123av" && selectedSource !== "supjav") return null;
+    return { state: { ...state, activeSource: selectedSource } };
   }
 
   if (name === "typed") {
