@@ -642,6 +642,51 @@ export async function resolve(ref) {
 // Primera etapa: 123AV es la única fuente conectada. Las demás quedan visibles
 // para integrar sus buscadores y reproductores posteriormente.
 
+async function searchSupJav(query) {
+  const q = String(query || "").trim();
+  if (!q) return [];
+  const url = "https://supjav.com/?s=" + encodeURIComponent(q);
+  const page = await kino.browser.page(url, { timeoutMs: 25000 });
+  const html =
+    typeof page === "string" ? page :
+    page && typeof page.html === "string" ? page.html :
+    page && typeof page.content === "string" ? page.content :
+    page && typeof page.text === "string" ? page.text : "";
+  if (!html) throw kino.error("unavailable", "SupJAV no devolvió HTML de búsqueda.");
+
+  const items = [];
+  const seen = Object.create(null);
+  const linkRe = /<a\b([^>]*?)href\s*=\s*(["'])([^"']*?)(\d+)\.html(?:[?#][^"']*)?\2([^>]*)>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = linkRe.exec(html)) !== null) {
+    const id = m[4];
+    if (seen[id]) continue;
+    const attrs = (m[1] || "") + " " + (m[5] || "");
+    const inner = m[6] || "";
+    const cardStart = Math.max(html.lastIndexOf('<div class="post', m.index), html.lastIndexOf("<article", m.index), m.index - 1400);
+    const around = html.slice(cardStart, Math.min(html.length, m.index + 1600));
+    const titleAttr = attrs.match(/\btitle\s*=\s*(["'])(.*?)\1/i);
+    const heading = around.match(/<(?:h[1-6]|strong)[^>]*>([\s\S]*?)<\/(?:h[1-6]|strong)>/i);
+    const title = decodeEntities(stripTags((titleAttr && titleAttr[2]) || (heading && heading[1]) || inner)).trim();
+    const imageMatch = around.match(/<(?:img|source)\b[^>]*(?:data-original|data-src|src)\s*=\s*(["'])(.*?)\1/i);
+    let poster = imageMatch ? decodeEntities(imageMatch[2]).trim() : undefined;
+    if (poster && poster.startsWith("//")) poster = "https:" + poster;
+    else if (poster && poster.startsWith("/")) poster = "https://supjav.com" + poster;
+    seen[id] = true;
+    const ref = "sj~" + id;
+    items.push({
+      id: ref,
+      ref,
+      title: title || ("SupJAV " + id),
+      kind: "movie",
+      poster,
+      backdrop: poster,
+      adult: true
+    });
+  }
+  return items;
+}
+
 let veoJavRowsCache = null;
 let veoJavGenresCache = null;
 
@@ -666,7 +711,10 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
   const isTv = device === "tv";
   const cols = isTv ? 6 : ({ compact: 3, medium: 4, expanded: 5 }[size] || 3);
   const section = state.section === "genres" ? "genres" : "catalog";
-  const results = Array.isArray(state.results) ? state.results : [];
+  const activeSource = state.activeSource === "supjav" ? "supjav" : "123av";
+  const results = activeSource === "supjav"
+    ? (Array.isArray(state.supjavResults) ? state.supjavResults : [])
+    : (Array.isArray(state.results) ? state.results : []);
   const genreItems = Array.isArray(state.genreItems) ? state.genreItems : [];
   let genresError = false;
 
@@ -790,14 +838,7 @@ export async function screen({ state = {}, device = "phone", size = "compact" } 
         { type: "TextButton", labelText: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", labelTextEn: state.activeSource === "supjav" ? "✓ SupJav" : "SupJav", onPressed: { event: "source", arg: "supjav" } }
       ]
     };
-    if (state.activeSource === "supjav") {
-      bodyChildren = [
-        sourceTabs,
-        { type: "emptyState", title: "SupJav próximamente", titleEn: "SupJav coming soon", text: "La búsqueda de SupJav se integrará más adelante.", textEn: "SupJav search will be integrated later." }
-      ];
-    } else {
-      bodyChildren.unshift(sourceTabs);
-    }
+    bodyChildren.unshift(sourceTabs);
   }
 
   return {
@@ -986,7 +1027,32 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
   if (name === "source") {
     const selectedSource = value || arg;
     if (selectedSource !== "123av" && selectedSource !== "supjav") return null;
-    return { state: { ...state, activeSource: selectedSource } };
+    if (selectedSource === "123av") {
+      return { state: { ...state, activeSource: "123av" } };
+    }
+    const query = String(state.query || "").trim();
+    if (!query) return { state: { ...state, activeSource: "supjav" } };
+    if (state.supjavQuery === query && Array.isArray(state.supjavResults)) {
+      return { state: { ...state, activeSource: "supjav" } };
+    }
+    try {
+      const items = await searchSupJav(query);
+      return {
+        state: {
+          ...state,
+          activeSource: "supjav",
+          supjavResults: items,
+          supjavQuery: query,
+          searched: true
+        }
+      };
+    } catch (e) {
+      log("VeoJav: búsqueda SupJAV fallida", e.message);
+      return {
+        state: { ...state, activeSource: "supjav", supjavResults: [], supjavQuery: query, searched: true },
+        toast: "No se pudo completar la búsqueda en SupJAV."
+      };
+    }
   }
 
   if (name === "typed") {
@@ -1009,6 +1075,8 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
           activeSource: "123av",
           query,
           results: items,
+          supjavResults: [],
+          supjavQuery: "",
           searched: true
         }
       };
@@ -1027,6 +1095,8 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
         ...state,
         query: "",
         results: [],
+        supjavResults: [],
+        supjavQuery: "",
         searched: false
       }
     };
