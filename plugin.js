@@ -664,13 +664,19 @@ async function searchSupJav(query) {
     const inner = m[6] || "";
     const cardStart = Math.max(html.lastIndexOf('<div class="post', m.index), html.lastIndexOf("<article", m.index), m.index - 1400);
     const around = html.slice(cardStart, Math.min(html.length, m.index + 1600));
-    const imageTags = around.match(/<(?:img|source)\b[^>]*>/gi) || [];
-    console.log("SUPJAV IMAGE TAGS:", imageTags.slice(0, 5).join(" || "));
     const titleAttr = attrs.match(/\btitle\s*=\s*(["'])(.*?)\1/i);
     const heading = around.match(/<(?:h[1-6]|strong)[^>]*>([\s\S]*?)<\/(?:h[1-6]|strong)>/i);
     const title = decodeEntities(stripTags((titleAttr && titleAttr[2]) || (heading && heading[1]) || inner)).trim();
-    const imageMatch = around.match(/<(?:img|source)\b[^>]*(?:data-original|data-src|src)\s*=\s*(["'])(.*?)\1/i);
+    const imageTag = (around.match(/<(?:img|source)\b[^>]*>/gi) || []).find(function (tag) {
+      return /\b(?:data-original|data-src|src)\s*=/i.test(tag);
+    });
+    const imageMatch = imageTag && (
+      imageTag.match(/\bdata-original\s*=\s*(["'])(.*?)\1/i) ||
+      imageTag.match(/\bdata-src\s*=\s*(["'])(.*?)\1/i) ||
+      imageTag.match(/\bsrc\s*=\s*(["'])(.*?)\1/i)
+    );
     let poster = imageMatch ? decodeEntities(imageMatch[2]).trim() : undefined;
+    if (poster && /^data:/i.test(poster)) poster = undefined;
     if (poster && poster.startsWith("//")) poster = "https:" + poster;
     else if (poster && poster.startsWith("/")) poster = "https://supjav.com" + poster;
     seen[id] = true;
