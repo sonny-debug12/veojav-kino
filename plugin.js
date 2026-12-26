@@ -664,6 +664,8 @@ async function searchSupJav(query) {
     const inner = m[6] || "";
     const cardStart = Math.max(html.lastIndexOf('<div class="post', m.index), html.lastIndexOf("<article", m.index), m.index - 1400);
     const around = html.slice(cardStart, Math.min(html.length, m.index + 1600));
+    const imageTags = around.match(/<(?:img|source)\b[^>]*>/gi) || [];
+    console.log("SUPJAV IMAGE TAGS:", imageTags.slice(0, 5).join(" || "));
     const titleAttr = attrs.match(/\btitle\s*=\s*(["'])(.*?)\1/i);
     const heading = around.match(/<(?:h[1-6]|strong)[^>]*>([\s\S]*?)<\/(?:h[1-6]|strong)>/i);
     const title = decodeEntities(stripTags((titleAttr && titleAttr[2]) || (heading && heading[1]) || inner)).trim();
