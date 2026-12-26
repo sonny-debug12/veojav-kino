@@ -504,10 +504,13 @@ async function resolveSupJavVas(id) {
     throw kino.error("unavailable", "Kino no devolvio HTML de SupJAV (" + pageKeys + ")");
   }
   let dataLink = "";
+  const playerBox = html.match(/<div\b[^>]*class\s*=\s*(["'])[^"']*\bbtnst\b[^"']*\1[^>]*>([\s\S]*?)<\/div>/i);
+  const playersHtml = playerBox ? playerBox[2] : "";
   const anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let match;
-  while ((match = anchorRe.exec(html)) !== null) {
-    if (stripTags(match[2] || "").trim().toUpperCase() !== "VAS") continue;
+  while ((match = anchorRe.exec(playersHtml)) !== null) {
+    const label = stripTags(match[2] || "").replace(/\s+/g, " ").trim().toUpperCase();
+    if (!/\bVAS\b/.test(label)) continue;
     const attr = (match[1] || "").match(/\bdata-link\s*=\s*(["'])([\s\S]*?)\1/i);
     if (attr) {
       dataLink = decodeEntities(attr[2]).trim();
