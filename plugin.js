@@ -484,8 +484,112 @@ export async function browse(ref, cursor) {
   };
 }
 
+async function resolveSupJavVas(id) {
+  id = String(id || "").trim().replace(/\.html$/i, "");
+  if (!/^\d+$/.test(id)) throw kino.error("not_found", "Referencia SupJAV no valida");
+
+  const pageUrl = "https://supjav.com/" + id + ".html";
+  const pageResult = await kino.browser.page(pageUrl, {
+    timeoutMs: 20000
+  });
+  const html =
+    typeof pageResult === "string" ? pageResult :
+    pageResult && typeof pageResult.html === "string" ? pageResult.html :
+    pageResult && typeof pageResult.content === "string" ? pageResult.content :
+    pageResult && typeof pageResult.text === "string" ? pageResult.text :
+    pageResult && typeof pageResult.body === "string" ? pageResult.body :
+    "";
+  if (!html) {
+    const pageKeys = pageResult && typeof pageResult === "object" ? Object.keys(pageResult).join(",") : typeof pageResult;
+    throw kino.error("unavailable", "Kino no devolvio HTML de SupJAV (" + pageKeys + ")");
+  }
+  let dataLink = "";
+  const anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorRe.exec(html)) !== null) {
+    if (stripTags(match[2] || "").trim().toUpperCase() !== "VAS") continue;
+    const attr = (match[1] || "").match(/\bdata-link\s*=\s*(["'])([\s\S]*?)\1/i);
+    if (attr) {
+      dataLink = decodeEntities(attr[2]).trim();
+      break;
+    }
+  }
+  if (!dataLink) {
+    throw kino.error("unavailable", "SupJAV no ofrece el reproductor VAS para este titulo");
+  }
+
+  const reversed = dataLink.split("").reverse().join("");
+  const protectorUrl = "https://lk1.supremejav.com/supjav.php?c=" + encodeURIComponent(reversed);
+  const protectorResponse = await kino.fetch(protectorUrl, {
+    method: "GET",
+    redirect: "manual",
+    headers: {
+      "User-Agent": UA,
+      "Accept": "*/*",
+      "Referer": "https://lk1.supremejav.com/"
+    }
+  });
+  const responseHeaders = protectorResponse.headers || {};
+  const locationKey = Object.keys(responseHeaders).find(
+    key => key.toLowerCase() === "location"
+  );
+  const location = locationKey ? responseHeaders[locationKey] : "";
+  if (!location) {
+    throw kino.error("unavailable", "El protector SupJAV no devolvio redireccion VAS (HTTP " + protectorResponse.status + ")");
+  }
+
+  const player = new URL(location, protectorUrl);
+  const fileMatch = player.pathname.match(/\/e\/([A-Za-z0-9_-]+)/i);
+  if (!fileMatch || player.hostname.toLowerCase() !== "vvaassjjav.xyz") {
+    throw kino.error("unavailable", "La redireccion de SupJAV no contiene un reproductor VAS valido");
+  }
+  const filecode = fileMatch[1];
+  const playerReferer = player.origin + player.pathname;
+
+  const apiResponse = await kino.fetch("https://vvaassjjav.xyz/api/stream", {
+    method: "POST",
+    headers: {
+      "User-Agent": UA,
+      "Accept": "application/json, text/plain, */*",
+      "Content-Type": "application/json",
+      "Referer": playerReferer,
+      "Origin": "https://vvaassjjav.xyz"
+    },
+    body: JSON.stringify({
+      filecode: filecode,
+      device: "web",
+      codecs: ["av1", "h265"]
+    })
+  });
+  if (!apiResponse.ok) {
+    throw kino.error("unavailable", "La API VAS respondio HTTP " + apiResponse.status);
+  }
+
+  let streamData;
+  try {
+    streamData = apiResponse.json();
+  } catch (_) {
+    throw kino.error("unavailable", "La API VAS devolvio una respuesta JSON no valida");
+  }
+  const streamUrl = String(streamData && streamData.streaming_url || "").trim();
+  if (!/^https:\/\/[^\s"'<>]+\.m3u8(?:[?#][^\s"'<>]*)?$/i.test(streamUrl)) {
+    throw kino.error("unavailable", "VAS no devolvio una URL HLS valida");
+  }
+
+  return {
+    url: streamUrl,
+    mime: "application/vnd.apple.mpegurl",
+    headers: {
+      "Referer": playerReferer,
+      "User-Agent": UA
+    },
+    poster: streamData.thumbnail || undefined
+  };
+}
+
 export async function resolve(ref) {
   await null;
+  if (String(ref || "").startsWith("sj~")) return resolveSupJavVas(String(ref).slice(3));
   let slug = String(ref || "").trim();
   const um = slug.match(/\/v\/([a-zA-Z0-9_-]+)/);
   if (um) slug = um[1];
