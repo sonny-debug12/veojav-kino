@@ -646,12 +646,11 @@ async function searchSupJav(query) {
   const q = String(query || "").trim();
   if (!q) return [];
   const url = "https://supjav.com/?s=" + encodeURIComponent(q);
-  const page = await kino.browser.page(url, { timeoutMs: 25000 });
-  const html =
-    typeof page === "string" ? page :
-    page && typeof page.html === "string" ? page.html :
-    page && typeof page.content === "string" ? page.content :
-    page && typeof page.text === "string" ? page.text : "";
+  const response = await kino.fetch(url, { headers: headers() });
+  if (response.status === 429) throw kino.error("rate_limited", "SupJAV limitó las peticiones.");
+  if (response.status === 404) throw kino.error("not_found", "No se encontró la búsqueda en SupJAV.");
+  if (!response.ok) throw kino.error("unavailable", "SupJAV respondió " + response.status);
+  const html = await response.text();
   if (!html) throw kino.error("unavailable", "SupJAV no devolvió HTML de búsqueda.");
 
   const items = [];
@@ -1047,7 +1046,6 @@ export async function screenEvent({ name, value, arg, state = {} } = {}) {
         }
       };
     } catch (e) {
-      log("VeoJav: búsqueda SupJAV fallida", e.message);
       return {
         state: { ...state, activeSource: "supjav", supjavResults: [], supjavQuery: query, searched: true },
         toast: "No se pudo completar la búsqueda en SupJAV."
