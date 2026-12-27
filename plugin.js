@@ -521,15 +521,44 @@ async function resolveSupJavVas(id) {
     throw kino.error("unavailable", "SupJAV no ofrece el reproductor VAS para este titulo");
   }
 
-  const reversed = dataLink.split("").reverse().join("");
-  const protectorUrl = "https://lk1.supremejav.com/supjav.php?c=" + encodeURIComponent(reversed);
+  const gatewayUrl =
+    "https://lk1.supremejav.com/supjav.php?l=" + encodeURIComponent(dataLink);
+  const gatewayResponse = await kino.fetch(gatewayUrl, {
+    method: "GET",
+    headers: {
+      "User-Agent": UA,
+      "Accept": "text/html,*/*",
+      "Referer": "https://supjav.com/"
+    }
+  });
+  if (!gatewayResponse.ok) {
+    throw kino.error(
+      "unavailable",
+      "El gateway SupJAV respondio HTTP " + gatewayResponse.status
+    );
+  }
+
+  const gatewayHtml = await gatewayResponse.text();
+  const olidMatch = String(gatewayHtml || "").match(
+    /var\s+OLID\s*=\s*['"]([^'"]+)['"]/i
+  );
+  if (!olidMatch) {
+    throw kino.error(
+      "unavailable",
+      "El gateway SupJAV no devolvio la variable OLID"
+    );
+  }
+
+  const reversed = olidMatch[1].split("").reverse().join("");
+  const protectorUrl =
+    "https://lk1.supremejav.com/supjav.php?c=" + encodeURIComponent(reversed);
   const protectorResponse = await kino.fetch(protectorUrl, {
     method: "GET",
     redirect: "manual",
     headers: {
       "User-Agent": UA,
       "Accept": "*/*",
-      "Referer": "https://lk1.supremejav.com/"
+      "Referer": gatewayUrl
     }
   });
   const responseHeaders = protectorResponse.headers || {};
@@ -538,7 +567,11 @@ async function resolveSupJavVas(id) {
   );
   const location = locationKey ? responseHeaders[locationKey] : "";
   if (!location) {
-    throw kino.error("unavailable", "El protector SupJAV no devolvio redireccion VAS (HTTP " + protectorResponse.status + ")");
+    throw kino.error(
+      "unavailable",
+      "El protector SupJAV no devolvio redireccion VAS (HTTP " +
+        protectorResponse.status + ")"
+    );
   }
 
   const player = new URL(location, protectorUrl);
@@ -570,7 +603,7 @@ async function resolveSupJavVas(id) {
 
   let streamData;
   try {
-    streamData = apiResponse.json();
+    streamData = await apiResponse.json();
   } catch (_) {
     throw kino.error("unavailable", "La API VAS devolvio una respuesta JSON no valida");
   }
