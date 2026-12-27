@@ -18,8 +18,13 @@
     "supjav.com",
     "img.supjav.com",
     "lk1.supremejav.com",
-    "vvaassjjav.xyz"
+    "vvaassjjav.xyz",
+    "luminscdn.xyz",
+    "*.luminscdn.xyz",
+    "voe.sx",
+    "*.voe.sx"
   ],
+  "fetchHosts": "any",
   "streamHosts": "any",
   "capabilities": [
     "search",

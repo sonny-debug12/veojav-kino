@@ -623,9 +623,158 @@ async function resolveSupJavVas(id) {
   };
 }
 
+async function resolveSupJavServer(id, serverName) {
+  id = String(id || "").trim().replace(/\.html$/i, "");
+  if (!/^\d+$/.test(id)) throw kino.error("not_found", "Referencia SupJAV no valida");
+
+  const pageUrl = "https://supjav.com/" + id + ".html";
+  const pageResult = await kino.browser.page(pageUrl, { timeoutMs: 20000 });
+  const html =
+    typeof pageResult === "string" ? pageResult :
+    pageResult && typeof pageResult.html === "string" ? pageResult.html :
+    pageResult && typeof pageResult.content === "string" ? pageResult.content :
+    pageResult && typeof pageResult.text === "string" ? pageResult.text :
+    pageResult && typeof pageResult.body === "string" ? pageResult.body : "";
+
+  if (!html) throw kino.error("unavailable", "No se pudo leer SupJAV para " + serverName);
+
+  let dataLink = "";
+  const anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorRe.exec(html)) !== null) {
+    const attrs = match[1] || "";
+    if (!/\bclass\s*=\s*(["'])[^"']*\bbtn-server\b[^"']*\1/i.test(attrs)) continue;
+    const label = stripTags(match[2] || "").replace(/\s+/g, " ").trim().toUpperCase();
+    if (label !== serverName) continue;
+    const attr = attrs.match(/\bdata-link\s*=\s*(["'])([\s\S]*?)\1/i);
+    if (attr) {
+      dataLink = decodeEntities(attr[2]).trim();
+      break;
+    }
+  }
+  if (!dataLink) throw kino.error("unavailable", "SupJAV no ofrece " + serverName);
+
+  const gatewayUrl = "https://lk1.supremejav.com/supjav.php?l=" + encodeURIComponent(dataLink);
+  const gatewayResponse = await kino.fetch(gatewayUrl, {
+    method: "GET",
+    headers: {
+      "User-Agent": UA,
+      "Accept": "text/html,*/*",
+      "Referer": "https://supjav.com/"
+    }
+  });
+  if (!gatewayResponse.ok) {
+    throw kino.error("unavailable", serverName + ": gateway HTTP " + gatewayResponse.status);
+  }
+
+  const gatewayHtml = await gatewayResponse.text();
+  const olidMatch = String(gatewayHtml || "").match(/var\s+OLID\s*=\s*['"]([^'"]+)['"]/i);
+  if (!olidMatch) throw kino.error("unavailable", serverName + ": no se encontro OLID");
+
+  const protectorUrl = "https://lk1.supremejav.com/supjav.php?c=" +
+    encodeURIComponent(olidMatch[1].split("").reverse().join(""));
+  const protectorResponse = await kino.fetch(protectorUrl, {
+    method: "GET",
+    redirect: "manual",
+    headers: {
+      "User-Agent": UA,
+      "Accept": "*/*",
+      "Referer": gatewayUrl
+    }
+  });
+
+  const responseHeaders = protectorResponse.headers || {};
+  const locationKey = Object.keys(responseHeaders).find(
+    key => key.toLowerCase() === "location"
+  );
+  const location = locationKey ? responseHeaders[locationKey] : "";
+  if (!location) {
+    throw kino.error("unavailable", serverName + ": no hubo redireccion (HTTP " +
+      protectorResponse.status + ")");
+  }
+
+  const playerUrl = new URL(location, protectorUrl).href;
+  const captured = await kino.browser.capture(playerUrl, {
+    match: "m3u8",
+    timeoutMs: 22000
+  });
+
+  const seen = new Set();
+  function findHls(value, depth) {
+    if (!value || depth > 9) return null;
+    if (typeof value === "string") {
+      return /^https:\/\/[^\s"'<>]+\.m3u8(?:[?#][^\s"'<>]*)?$/i.test(value)
+        ? { url: value, headers: {} } : null;
+    }
+    if (typeof value !== "object" || seen.has(value)) return null;
+    seen.add(value);
+
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = findHls(item, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    const ownHeaders = value.headers && typeof value.headers === "object"
+      ? value.headers : {};
+    for (const key of ["url", "file", "src"]) {
+      const candidate = value[key];
+      if (typeof candidate === "string" &&
+          /^https:\/\/[^\s"'<>]+\.m3u8(?:[?#][^\s"'<>]*)?$/i.test(candidate)) {
+        return { url: candidate, headers: ownHeaders };
+      }
+    }
+    for (const key of Object.keys(value)) {
+      const found = findHls(value[key], depth + 1);
+      if (found) {
+        return {
+          url: found.url,
+          headers: Object.keys(found.headers || {}).length ? found.headers : ownHeaders
+        };
+      }
+    }
+    return null;
+  }
+
+  const media = findHls(captured, 0);
+  if (!media) throw kino.error("unavailable", serverName + ": captura sin URL HLS");
+
+  const headers = Object.assign({}, media.headers || {});
+  if (!headers.Referer && !headers.referer) headers.Referer = playerUrl;
+  if (!headers["User-Agent"] && !headers["user-agent"]) headers["User-Agent"] = UA;
+
+  return {
+    url: media.url,
+    mime: "application/vnd.apple.mpegurl",
+    headers: headers
+  };
+}
+
+async function resolveSupJavAuto(id) {
+  const errors = [];
+  try {
+    return await resolveSupJavVas(id);
+  } catch (error) {
+    errors.push("VAS: " + (error && error.message ? error.message : String(error)));
+  }
+  try {
+    return await resolveSupJavServer(id, "LUC");
+  } catch (error) {
+    errors.push("Luminscdn: " + (error && error.message ? error.message : String(error)));
+  }
+  try {
+    return await resolveSupJavServer(id, "VOE");
+  } catch (error) {
+    errors.push("VOE: " + (error && error.message ? error.message : String(error)));
+  }
+  throw kino.error("unavailable", "Fallaron los reproductores SupJAV: " + errors.join(" | "));
+}
+
 export async function resolve(ref) {
   await null;
-  if (String(ref || "").startsWith("sj~")) return resolveSupJavVas(String(ref).slice(3));
+  if (String(ref || "").startsWith("sj~")) return resolveSupJavAuto(String(ref).slice(3));
   let slug = String(ref || "").trim();
   const um = slug.match(/\/v\/([a-zA-Z0-9_-]+)/);
   if (um) slug = um[1];
